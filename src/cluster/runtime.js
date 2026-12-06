@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { data } from '../database/connection.js';
 import { refreshSettings } from '../database/settings.js';
 import { startBot, stopBot, botStatus } from '../bot/runtime.js';
@@ -21,6 +22,25 @@ let busy = false;
 let owned = false;
 let closing = false;
 const clock = new BigInt64Array(new SharedArrayBuffer(8));
+// Diagnostics for step-downs: which renewal stage was slow, and whether the event loop stalled.
+const loopDelay = monitorEventLoopDelay({ resolution: 20 });
+let stage = 'idle';
+let stageStartedAt = 0;
+let tickStartedAt = 0;
+let lastRenewedAt = 0;
+let stages = {};
+let skippedTicks = 0;
+
+function mark(next) {
+  const now = performance.now();
+
+  if (stage !== 'idle') {
+    stages[stage] = Math.round(now - stageStartedAt);
+  }
+
+  stage = next;
+  stageStartedAt = now;
+}
 
 function collection(name) {
   if (data.kind !== 'mongodb') {
@@ -100,6 +120,15 @@ function stepDown() {
   }
 
   console.warn('[cluster] lease renewal overdue; stepping down from Discord');
+  console.warn(
+    '[cluster] diag: stage=%s stageMs=%d tickMs=%d sinceRenewMs=%d skipped=%d loopMaxMs=%d',
+    stage,
+    Math.round(performance.now() - stageStartedAt),
+    tickStartedAt ? Math.round(performance.now() - tickStartedAt) : -1,
+    lastRenewedAt ? Math.round(performance.now() - lastRenewedAt) : -1,
+    skippedTicks,
+    Math.round(loopDelay.max / 1e6),
+  );
   setLeaseDeadline(0n);
   steppingDown = (async () => {
     try {
@@ -140,28 +169,65 @@ async function yieldLease() {
 
 async function tick() {
   if (busy || closing || steppingDown) {
+    if (busy) {
+      skippedTicks++;
+    }
+
     return;
   }
 
   busy = true;
-
+  tickStartedAt = performance.now();
+  stages = {};
+  skippedTicks = 0;
   try {
-    const heartbeat = await collection('cluster_nodes').findOneAndUpdate(
-      { _id: nodeId },
-      [
+    let lease = null;
+    let started;
+
+    // While we own the lease, renew it first: one round trip, so a slow heartbeat or
+    // read later in the tick cannot push the renewal past the step-down margin.
+    if (owned) {
+      mark('renew');
+      started = process.hrtime.bigint();
+      lease = await collection('cluster_leases').findOneAndUpdate(
         {
-          $set: {
-            node: nodeId,
-            status: botStatus().ready ? 'online' : botStatus().enabled ? 'starting' : 'standby',
-            now: '$$NOW',
-            expiresAt: { $add: ['$$NOW', serverLifetime] },
-            musicSource: process.env.MUSIC_SOURCE_OVERRIDE || 'per-guild',
-          },
+          _id: 'bot',
+          owner: nodeId,
+          enabled: true,
+          target: { $in: [nodeId, 'auto'] },
+          $expr: { $gt: ['$expiresAt', '$$NOW'] },
         },
-      ],
-      { upsert: true, returnDocument: 'after' },
-    );
-    const [control, primaryState] = await Promise.all([
+        [{ $set: { expiresAt: { $add: ['$$NOW', serverLifetime] } } }],
+        { returnDocument: 'after' },
+      );
+
+      if (lease && !steppingDown && process.hrtime.bigint() < started + localLifetime) {
+        const deadline = started + localLifetime;
+        setLeaseDeadline(deadline);
+        Atomics.store(clock, 0, deadline);
+        scheduleStepDown(deadline);
+        lastRenewedAt = performance.now();
+      }
+    }
+
+    // Independent reads/writes run together instead of one after another.
+    mark('heartbeat+control');
+    const [heartbeat, control, primaryState] = await Promise.all([
+      collection('cluster_nodes').findOneAndUpdate(
+        { _id: nodeId },
+        [
+          {
+            $set: {
+              node: nodeId,
+              status: botStatus().ready ? 'online' : botStatus().enabled ? 'starting' : 'standby',
+              now: '$$NOW',
+              expiresAt: { $add: ['$$NOW', serverLifetime] },
+              musicSource: process.env.MUSIC_SOURCE_OVERRIDE || 'per-guild',
+            },
+          },
+        ],
+        { upsert: true, returnDocument: 'after' },
+      ),
       collection('cluster_leases').findOne({ _id: 'bot' }),
       collection('cluster_nodes').findOne({ _id: primary }),
     ]);
@@ -176,17 +242,20 @@ async function tick() {
       return;
     }
 
-    const started = process.hrtime.bigint();
-    const lease = await collection('cluster_leases').findOneAndUpdate(
-      {
-        _id: 'bot',
-        enabled: true,
-        target: control.target,
-        $expr: { $or: [{ $lte: ['$expiresAt', '$$NOW'] }, { $eq: ['$owner', nodeId] }] },
-      },
-      [{ $set: { owner: nodeId, expiresAt: { $add: ['$$NOW', serverLifetime] } } }],
-      { returnDocument: 'after' },
-    );
+    if (!lease) {
+      started = process.hrtime.bigint();
+      mark('lease');
+      lease = await collection('cluster_leases').findOneAndUpdate(
+        {
+          _id: 'bot',
+          enabled: true,
+          target: control.target,
+          $expr: { $or: [{ $lte: ['$expiresAt', '$$NOW'] }, { $eq: ['$owner', nodeId] }] },
+        },
+        [{ $set: { owner: nodeId, expiresAt: { $add: ['$$NOW', serverLifetime] } } }],
+        { returnDocument: 'after' },
+      );
+    }
 
     if (!lease) {
       if (owned) {
@@ -212,7 +281,9 @@ async function tick() {
     setLeaseDeadline(deadline);
     Atomics.store(clock, 0, deadline);
     scheduleStepDown(deadline);
-    await refreshSettings();
+    lastRenewedAt = performance.now();
+    // settings.js also refreshes on its own timer; never hold the lease tick for it.
+    void refreshSettings().catch(() => {});
 
     if (!botStatus().enabled && canRunBot()) {
       // Login must not block subsequent lease renewal ticks.
@@ -225,9 +296,32 @@ async function tick() {
     // The step-down timer leaves Discord before the deadline; the independent
     // watchdog still fences us if the main thread is blocked.
   } finally {
+    mark('idle');
+    const total = Math.round(performance.now() - tickStartedAt);
+
+    if (total > 1500) {
+      console.warn(
+        '[cluster] slow renewal tick %dms %j loopMaxMs=%d',
+        total,
+        stages,
+        Math.round(loopDelay.max / 1e6),
+      );
+    }
+
     busy = false;
   }
 }
+
+// Report event-loop stalls (synchronous work blocking timers and MongoDB replies).
+setInterval(() => {
+  const max = Math.round(loopDelay.max / 1e6);
+
+  if (max > 500) {
+    console.warn('[loop] event loop stalled up to %dms in the last 10s', max);
+  }
+
+  loopDelay.reset();
+}, 10000).unref();
 
 export async function startCluster() {
   if (!clusterEnabled()) {
@@ -235,6 +329,7 @@ export async function startCluster() {
   }
 
   await initialize();
+  loopDelay.enable();
   watchdog = new Worker(new URL('./watchdog.js', import.meta.url), {
     execArgv: [],
     workerData: { clock: clock.buffer, pid: process.pid },

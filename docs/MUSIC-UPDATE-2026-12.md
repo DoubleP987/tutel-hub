@@ -65,6 +65,15 @@ drifts slowly, as on YouTube. Queuing a new song re-anchors Autoplay to that son
   could hang forever and keep the bot offline while the process looked healthy (observed for
   two and a half days in November 2026).
 - `/calendar connect` and `/calendar view` descriptions are translated in English mode.
+- Lease renewal no longer queues behind other MongoDB calls. Atlas replies regularly took
+  500–900 ms, and the old tick ran heartbeat → control read → lease renewal → settings refresh
+  one after another, so two slow replies pushed the renewal past the 3.5 s step-down margin
+  (about three step-downs an hour, even after the Ethernet link was fixed). The owner now
+  renews first in each tick, runs the heartbeat and reads in parallel, and no longer waits for
+  the settings refresh. Failover timing is unchanged. Measured: 0 step-downs in the first hour,
+  against 63 in the previous 23 hours.
+- Ticks slower than 1.5 s, step-downs and event-loop stalls over 500 ms are logged with a
+  per-stage breakdown (`[cluster] slow renewal tick`, `[cluster] diag`, `[loop]`).
 
 ### Tests
 
@@ -109,6 +118,7 @@ correctly and imports the calendar summary from `integrations/calendar/legacy/`.
 
 - การ login Discord ตัดที่ 30 วินาที เดิม login ที่ค้างอาจทำให้บอทออฟไลน์ทั้งที่โปรเซสยังรันอยู่ (เคยเกิดนาน 2 วันครึ่งในเดือนพฤศจิกายน 2026)
 - คำอธิบายคำสั่ง `/calendar connect` และ `/calendar view` แปลเป็นภาษาอังกฤษแล้ว เมื่อตั้งบอทเป็นภาษาอังกฤษ
+- บอทไม่หลุดจาก Discord บ่อยอีกแล้ว เดิม MongoDB ตอบช้าเป็นช่วง ๆ (500–900 ms) และการต่ออายุสิทธิ์ทำงานเป็นขั้นสุดท้าย ต่อจากคำสั่งอื่นอีก 3 ขั้น ถ้ามีสองขั้นช้าพร้อมกัน ก็ต่ออายุไม่ทันเส้นตาย บอทเลยหลุดประมาณชั่วโมงละ 3 ครั้ง (ยังหลุดอยู่แม้แก้สายแลนแล้ว) ตอนนี้ต่ออายุสิทธิ์เป็นอย่างแรกของทุกรอบ ส่วนคำสั่งอื่นทำพร้อมกัน วัดชั่วโมงแรกหลังแก้หลุด 0 ครั้ง จากเดิม 63 ครั้งใน 23 ชั่วโมงก่อนหน้า เวลาสลับไปเครื่องสำรองยังเท่าเดิม
 
 ### เทส
 

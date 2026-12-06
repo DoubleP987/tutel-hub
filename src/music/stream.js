@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { createAudioResource, StreamType } from '@discordjs/voice';
 import { ffmpegPath } from './ffmpeg.js';
 import { searchTracks, ytDlpPath, ytDlpRuntimeArgs } from './search.js';
-import { selectRequestedTrack } from './selection.js';
+import { selectRequestedTrack, bestMusicScore, MUSIC_CONFIDENT } from './selection.js';
 import { musicLink, youtubeTrack } from './links.js';
 import { SmoothPcm } from './transition.js';
 
@@ -16,9 +16,7 @@ export async function resolveTrack(query, source = 'youtube', { signal } = {}) {
   const direct = /^https?:\/\//i.test(query);
   const link = musicLink(query);
   if (process.env.MUSIC_SOURCE_OVERRIDE === 'soundcloud' && link.provider === 'youtube') {
-    throw new Error(
-      t('เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud'),
-    );
+    throw new Error(t('เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud'));
   }
 
   if (link.singleUrl) {
@@ -29,12 +27,37 @@ export async function resolveTrack(query, source = 'youtube', { signal } = {}) {
     throw new Error('Use the playlist importer for playlist links');
   }
 
-  const sourcePrefix = source === 'soundcloud' ? 'scsearch5' : 'ytsearch5';
+  const sourcePrefix = source === 'soundcloud' ? 'scsearch5' : 'ytsearch8';
   const sourceQuery = direct ? query : sourcePrefix + ':' + query;
-  // Flat name search avoids extracting full media metadata for five videos.
+  // Flat name search avoids extracting full media metadata for each result.
   // The chosen URL is extracted when the audio stream starts.
-  const results = await searchTracks(sourceQuery, { flat: !direct, signal });
-  const track = selectRequestedTrack(results, { direct });
+  const songSearch = !direct && source !== 'soundcloud';
+  let results;
+
+  try {
+    results = await searchTracks(sourceQuery, { flat: !direct, signal });
+  } catch (error) {
+    // An empty first page still deserves the song-focused retry below.
+    if (!songSearch || signal?.aborted) {
+      throw error;
+    }
+
+    results = [];
+  }
+
+  // A bare name ("เจงกิสข่าน") can rank documentaries first. If nothing looks like a
+  // song, ask again for the song explicitly and choose across both result sets.
+  if (songSearch && bestMusicScore(results, query) < MUSIC_CONFIDENT) {
+    try {
+      const songs = await searchTracks('ytsearch8:' + query + ' เพลง', { flat: true, signal });
+      results = [...songs, ...results.filter((item) => !songs.some((s) => s.url === item.url))];
+    } catch (error) {
+      signal?.throwIfAborted();
+      console.warn('[music] song-focused search failed:', error.message.slice(0, 200));
+    }
+  }
+
+  const track = selectRequestedTrack(results, { direct, query });
 
   if (!track) {
     throw new Error(t('ไม่พบเพลงจากแหล่งค้นหา'));
@@ -124,8 +147,20 @@ export function createTrackResource(
     pcmOnly = false,
     media,
     format = 'bestaudio[protocol^=http]/bestaudio/best',
+    startSeconds = 0,
   } = {},
 ) {
+  const filters = [];
+
+  // Resume mid-song: drop already-played audio (works on non-seekable pipes).
+  if (startSeconds > 0) {
+    filters.push(`atrim=start=${Number(startSeconds).toFixed(3)}`, 'asetpts=PTS-STARTPTS');
+  }
+
+  if (pcmOnly) {
+    filters.push('silenceremove=start_periods=1:start_duration=0.02:start_threshold=-60dB');
+  }
+
   let failed = false;
   let stopping = false;
   console.log(`[stream] Starting ${track.title}`);
@@ -176,9 +211,7 @@ export function createTrackResource(
       'error',
       '-i',
       'pipe:0',
-      ...(pcmOnly
-        ? ['-af', 'silenceremove=start_periods=1:start_duration=0.02:start_threshold=-60dB']
-        : []),
+      ...(filters.length ? ['-af', filters.join(',')] : []),
       '-f',
       's16le',
       '-ar',

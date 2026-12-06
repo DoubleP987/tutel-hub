@@ -141,7 +141,8 @@ test('Enable random opens the private genre menu before starting playback', asyn
     },
   });
   assert.equal(reply.flags, discord.MessageFlags.Ephemeral);
-  assert.equal(reply.components.length, 1);
+  // Dropdown row plus the Autoplay button row.
+  assert.equal(reply.components.length, 2);
   assert.equal(reply.components[0].toJSON().components[0].options.length, 25);
   assert(!source.includes("button('genre',"));
 });

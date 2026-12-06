@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const source = new URL('../src', import.meta.url).href;
+const source = new URL('../src/', import.meta.url).href;
 const check = `
 import assert from 'node:assert/strict';
 import { botLanguage, botConfig } from '${source}config/bot.js';
@@ -13,7 +13,7 @@ import { t } from '${source}i18n/bot.js';
 import { commands } from '${source}commands/definitions.js';
 import { helpReply, help } from '${source}commands/help.js';
 import { botProfileDescription } from '${source}config/profile.js';
-import { buildDailySummary, calendarDay } from '${source}calendar/daily-summary.js';
+import { buildDailySummary, calendarDay } from '${source}integrations/calendar/legacy/daily-summary.js';
 import { data } from '${source}database/connection.js';
 try {
   const english = botLanguage === 'en';

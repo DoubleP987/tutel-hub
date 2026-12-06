@@ -27,7 +27,9 @@ Music/radio/private panel remain here. Calendar web, OAuth, groups, invitations 
 
 [Current operation and handbook updates / คู่มือการทำงานปัจจุบัน](docs/CURRENT-OPERATIONS.md) · Updated 4 October 2026
 
-[คู่มือ Playlist จัดคิว และสุ่มเพลง 25 แนว (เลือกหรือไม่เลือกก็ได้)](docs/PLAYLIST-AND-QUEUE.md)
+[คู่มือ Playlist จัดคิว และสุ่มเพลง 26 แนว (เลือกหรือไม่เลือกก็ได้)](docs/PLAYLIST-AND-QUEUE.md)
+
+[ธันวาคม 2026: ค้นหาเพลงแม่นขึ้น, Autoplay แบบ YouTube, ลำดับคิว และเล่นต่อหลังหลุด](docs/MUSIC-UPDATE-2026-12.md)
 
 [คู่มือสถานะวิทยุ คำสั่งปฏิทินแยกเซิร์ฟเวอร์ ธีม login และ log ใน panel](docs/RADIO-AND-PANEL.md)
 รายละเอียดล่าสุด: [สรุปรายวันและแหล่งเพลงแยกเซิร์ฟเวอร์](docs/DAILY-SUMMARY-AND-MUSIC.md) แทนเวลาเตือนแบบเก่าในคู่มือ PDF
@@ -160,16 +162,16 @@ npm run register:guild
 
 `register` ส่งคำสั่งไป Discord ไม่ได้เชิญหรือเริ่มบอท Global commands ใช้กับทุก server ที่ติดตั้งบอท ระวังรายการซ้ำหากลงทะเบียนทั้ง global และ guild
 
-| คำสั่ง                                                | การทำงาน                                             |
-| ----------------------------------------------------- | ---------------------------------------------------- |
-| `/play`, `/queue`, `/skip`, `/stop`                   | เล่นเพลง ดูคิว ข้าม และหยุด/ล้างคิว                  |
-| `/pause`, `/resume`, `/nowplaying`, `/leave`          | ควบคุมเพลงและออกจากห้องเสียง                         |
+| คำสั่ง                                                  | การทำงาน                                   |
+| ----------------------------------------------------- | ------------------------------------------ |
+| `/play`, `/queue`, `/skip`, `/stop`                   | เล่นเพลง ดูคิว ข้าม และหยุด/ล้างคิว               |
+| `/pause`, `/resume`, `/nowplaying`, `/leave`          | ควบคุมเพลงและออกจากห้องเสียง                  |
 | `/music settings`                                     | ดู/เปลี่ยนแหล่งเพลงของเซิร์ฟเวอร์ (เริ่มต้น YouTube) |
-| `/randommusic`                                        | สุ่มเพลงต่อเนื่องจากแหล่งที่เซิร์ฟเวอร์ตั้ง          |
-| `/radio list`, `/radio play`                          | ดูสถานีและฟังวิทยุสดตามพื้นที่                       |
-| `/calendar setup`                                     | ตั้ง channel แจ้งเตือน ต้องใส่ PIN                   |
-| `/calendar add`, `/calendar list`, `/calendar delete` | จัดการกิจกรรม                                        |
-| `/calendar config`, `/calendar test`                  | ตั้งเวลาเตือน/ส่งข้อความทดสอบจริง                    |
+| `/randommusic`                                        | สุ่มเพลงต่อเนื่องจากแหล่งที่เซิร์ฟเวอร์ตั้ง             |
+| `/radio list`, `/radio play`                          | ดูสถานีและฟังวิทยุสดตามพื้นที่                      |
+| `/calendar setup`                                     | ตั้ง channel แจ้งเตือน ต้องใส่ PIN               |
+| `/calendar add`, `/calendar list`, `/calendar delete` | จัดการกิจกรรม                                |
+| `/calendar config`, `/calendar test`                  | ตั้งเวลาเตือน/ส่งข้อความทดสอบจริง                |
 
 PIN ใช้เฉพาะการตั้งหรือเปลี่ยน channel ไม่ได้ใช้ตอนสร้างกิจกรรม หน้า admin มีหมวดแจ้งเตือน เวลาส่งสรุปรายวัน ข้อความและสี embed ให้ตั้งเอง
 

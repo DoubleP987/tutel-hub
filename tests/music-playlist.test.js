@@ -31,6 +31,7 @@ test('YouTube links distinguish a track, playlist and mixed URL; provider hosts 
 test('Direct YouTube metadata hydrates duration and caches its fast oEmbed title', async () => {
   let calls = 0;
   const context = {
+    invalidateMusicRequests() {},
     Map,
     Date,
     String,
@@ -125,6 +126,7 @@ function playlistHarness(produce) {
   let killed = false;
   let args;
   const context = {
+    invalidateMusicRequests() {},
     console,
     Buffer,
     Error,
@@ -202,8 +204,10 @@ function requestHarness({ playlist = false, mixed = false, wait = false } = {}) 
   let reads = 0;
   let finish;
   const context = {
+    invalidateMusicRequests() {},
     ...discord,
     console,
+    process: { env: {} },
     AbortController,
     setTimeout,
     clearTimeout,

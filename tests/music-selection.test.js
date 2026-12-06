@@ -20,3 +20,15 @@ test('Unknown duration remains playable and recorded/live preference is stable',
   assert.equal(selectRequestedTrack([live]), live);
   assert.equal(selectRequestedTrack([]), null);
 });
+
+test('A typed name prefers the song over a history documentary', () => {
+  const history = { title: 'เปิดประวัติ เจงกิสข่าน | Point of View', duration: 977 };
+  const cover = { title: 'เจงกิสข่าน | จี๊ด สุนทร (Piano & i Live)', duration: 152 };
+  const song = { title: 'เพลงเจงกิสข่าน รอยัลสไปร์ท ภาษาไทย', duration: 191 };
+  assert.equal(selectRequestedTrack([history, cover, song], { query: 'เจงกิสข่าน' }), song);
+});
+test('Words the user typed are not penalised', () => {
+  const history = { title: 'ประวัติ เจงกิสข่าน', duration: 500 };
+  const other = { title: 'Something else', duration: 500 };
+  assert.equal(selectRequestedTrack([history, other], { query: 'ประวัติ เจงกิสข่าน' }), history);
+});

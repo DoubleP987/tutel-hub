@@ -5,9 +5,7 @@ export const commands = [
   new SlashCommandBuilder()
     .setName('join')
     .setDescription(t('เข้าห้องเสียงมารอ · ออกเมื่อไม่มีเพลง 5 นาที')),
-  new SlashCommandBuilder()
-    .setName('help')
-    .setDescription(t('เปิดเว็บและคู่มือ Tutel แบบเห็นเฉพาะคุณ')),
+  new SlashCommandBuilder().setName('help').setDescription(t('เปิดเว็บและคู่มือ Tutel แบบเห็นเฉพาะคุณ')),
   new SlashCommandBuilder()
     .setName('bot')
     .setDescription(t('สถานะและสลับเครื่องที่รัน Tutel (เจ้าของบอท)'))
@@ -54,15 +52,15 @@ export const commands = [
     .addSubcommand((sub) =>
       sub
         .setName('connect')
-        .setDescription('เชื่อมช่องนี้กับปฏิทินด้วยลิงก์')
+        .setDescription(t('เชื่อมช่องนี้กับปฏิทินด้วยลิงก์'))
         .addStringOption((option) =>
           option
             .setName('calendar')
-            .setDescription('ลิงก์ปฏิทิน เช่น https://calendar.toomtoom.online/g/cs-skru')
+            .setDescription(t('ลิงก์ปฏิทิน เช่น https://calendar.toomtoom.online/g/cs-skru'))
             .setRequired(true),
         ),
     )
-    .addSubcommand((sub) => sub.setName('view').setDescription('เปิดปฏิทินที่เชื่อมช่องนี้')),
+    .addSubcommand((sub) => sub.setName('view').setDescription(t('เปิดปฏิทินที่เชื่อมช่องนี้'))),
   new SlashCommandBuilder()
     .setName('play')
     .setDescription(t('ค้นหาเพลงหรือใส่ URL'))
@@ -112,10 +110,7 @@ export const commands = [
         .setName('play')
         .setDescription(t('เปิดสถานีตามภาคและความถี่/ชื่อ'))
         .addStringOption((o) =>
-          o
-            .setName('station')
-            .setDescription(t('ความถี่หรือชื่อสถานี เช่น 107.75'))
-            .setRequired(true),
+          o.setName('station').setDescription(t('ความถี่หรือชื่อสถานี เช่น 107.75')).setRequired(true),
         )
         .addStringOption((o) =>
           o
@@ -179,9 +174,7 @@ export const commands = [
         .setMinValue(1)
         .setMaxValue(500),
     ),
-  new SlashCommandBuilder()
-    .setName('clearqueue')
-    .setDescription(t('ล้างเพลงที่รอ โดยไม่หยุดเพลงปัจจุบัน')),
+  new SlashCommandBuilder().setName('clearqueue').setDescription(t('ล้างเพลงที่รอ โดยไม่หยุดเพลงปัจจุบัน')),
   new SlashCommandBuilder().setName('shuffle').setDescription(t('สุ่มลำดับเพลงที่รอในคิว')),
   new SlashCommandBuilder()
     .setName('loop')

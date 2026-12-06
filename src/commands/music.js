@@ -21,7 +21,7 @@ import {
 } from '../music/settings.js';
 import { randomGenre, randomGenres } from '../music/genres.js';
 import { showMusicPanel, musicPanelPending, recordMusicAction } from '../music/panel.js';
-import { musicRequestVersion } from '../music/events.js';
+import { musicRequestVersion, invalidateMusicRequests } from '../music/events.js';
 
 export const musicHandlers = {
   async join(interaction) {
@@ -63,10 +63,7 @@ export const musicHandlers = {
       : getMusicSource(interaction.guildId);
 
     if (source) {
-      await recordMusicAction(
-        interaction,
-        t('เปลี่ยนแหล่งเพลงเป็น {0}', musicSourceLabel(selected)),
-      );
+      await recordMusicAction(interaction, t('เปลี่ยนแหล่งเพลงเป็น {0}', musicSourceLabel(selected)));
     }
 
     return interaction.reply({
@@ -142,6 +139,7 @@ export const musicHandlers = {
     }
 
     await interaction.deferReply();
+    invalidateMusicRequests(interaction.guildId);
     const version = musicRequestVersion(interaction.guildId);
     const genre = interaction.options.getString('genre');
 
@@ -219,9 +217,7 @@ export const musicHandlers = {
     }
 
     if (getPlayer(interaction.guildId) && getPlayer(interaction.guildId).radio) {
-      return interaction.reply(
-        t('กำลังฟังวิทยุ ใช้ /radio play เพื่อเปลี่ยน หรือ /stop เพื่อหยุด'),
-      );
+      return interaction.reply(t('กำลังฟังวิทยุ ใช้ /radio play เพื่อเปลี่ยน หรือ /stop เพื่อหยุด'));
     }
 
     const skipped = skip(interaction.guildId);

@@ -7,7 +7,7 @@ import { resolveTrack } from './stream.js';
 import { enqueueMany } from './player.js';
 import { getMusicSource } from './settings.js';
 import { showMusicPanel, musicPanelPending, recordMusicAction } from './panel.js';
-import { musicEvents, musicRequestVersion } from './events.js';
+import { musicEvents, musicRequestVersion, invalidateMusicRequests } from './events.js';
 
 const jobs = new Map();
 
@@ -98,6 +98,7 @@ export async function playRequest(
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   }
 
+  invalidateMusicRequests(interaction.guildId);
   const old = jobs.get(interaction.guildId);
 
   if (old) {
@@ -156,9 +157,7 @@ export async function playRequest(
     valid();
     const link = await resolveMusicLink(query, { signal: job.abort.signal });
     if (process.env.MUSIC_SOURCE_OVERRIDE === 'soundcloud' && link.provider === 'youtube') {
-      throw new Error(
-        t('เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud'),
-      );
+      throw new Error(t('เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud'));
     }
     valid();
     let playlist = link.playlist;
@@ -235,11 +234,7 @@ export async function playRequest(
     await update({
       content:
         (playlist
-          ? t(
-              'เพิ่ม Playlist แล้ว: {0} เพลง · ข้าม {1} รายการ',
-              result.added,
-              skipped + result.omitted,
-            )
+          ? t('เพิ่ม Playlist แล้ว: {0} เพลง · ข้าม {1} รายการ', result.added, skipped + result.omitted)
           : t('เพิ่ม **{0}** ในคิวแล้ว', title)) +
         (next ? t('\nวางต่อจากเพลงปัจจุบัน') : '') +
         (limited ? t('\nจำกัด 100 รายการแรกต่อครั้ง') : '') +

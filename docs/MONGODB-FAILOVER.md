@@ -1,5 +1,7 @@
 # MongoDB and two-node failover / MongoDB และระบบเครื่องสำรอง
 
+**December 2026 update:** [song-focused search, queue order, Autoplay and resume](MUSIC-UPDATE-2026-12.md) takes precedence where this page differs. / ดู [อัปเดตธันวาคม 2026](MUSIC-UPDATE-2026-12.md) ก่อน
+
 > Deployment update, 13 October 2026: live Calendar and `/admin` Panel now run on ora. Music primary is homeserver, standby is ora; oracle applications are retired. [Current deployment and recovery](ORA-DEPLOYMENT.md). Earlier dated deployment descriptions below are historical.
 
 ## Group integration update — 10 October 2026

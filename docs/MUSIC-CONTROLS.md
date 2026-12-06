@@ -1,5 +1,7 @@
 # Music controls and metadata / เมนูเพลงและข้อมูลความยาว
 
+**December 2026 update:** [song-focused search, queue order, Autoplay and resume](MUSIC-UPDATE-2026-12.md) takes precedence where this page differs. / ดู [อัปเดตธันวาคม 2026](MUSIC-UPDATE-2026-12.md) ก่อน
+
 ## Group integration update — 10 October 2026
 
 Calendar web/groups/invitations/mobile sidebar/shared dates are deployed on homeserver. Discord worker and private panel cutover remain pending; legacy reminders still run. Read [current Calendar status](https://github.com/DoubleP987/tutel-calendar/blob/main/docs/CURRENT-STATUS.md).

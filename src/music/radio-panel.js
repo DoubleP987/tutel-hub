@@ -1,4 +1,4 @@
-import { musicRequestVersion } from './events.js';
+import { musicRequestVersion, invalidateMusicRequests } from './events.js';
 import { randomUUID } from 'node:crypto';
 import {
   ActionRowBuilder,
@@ -170,9 +170,7 @@ async function body(session) {
   );
 
   if (lastStation(session.guildId)) {
-    components.push(
-      new ActionRowBuilder().addComponents(button(session, 'last', 'เล่นสถานีล่าสุด')),
-    );
+    components.push(new ActionRowBuilder().addComponents(button(session, 'last', 'เล่นสถานีล่าสุด')));
   }
 
   return {
@@ -282,6 +280,7 @@ export async function handleRadioPanel(interaction, voiceChannelFor) {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     session.busy = true;
+    invalidateMusicRequests(session.guildId);
     const requestedVersion = musicRequestVersion(session.guildId);
     let health;
 

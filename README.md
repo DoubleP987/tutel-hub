@@ -27,7 +27,9 @@ Created by **Double_P** · Suggested GitHub repository: `tutel-hub`
 
 [Current operation and handbook updates / คู่มือการทำงานปัจจุบัน](docs/CURRENT-OPERATIONS.md) · Updated 4 October 2026
 
-[Playlist, queue controls and 25 optional random genres](docs/PLAYLIST-AND-QUEUE.md)
+[Playlist, queue controls and 26 optional random genres](docs/PLAYLIST-AND-QUEUE.md)
+
+[December 2026: song-focused search, Autoplay like YouTube, queue order and playback resume](docs/MUSIC-UPDATE-2026-12.md)
 
 [Radio status checks, guild calendar commands, login theme and live panel logs](docs/RADIO-AND-PANEL.md)
 Latest behavior: [daily summaries and per-guild music sources](docs/DAILY-SUMMARY-AND-MUSIC.md). This update supersedes reminder schedules in the older PDF handbooks.

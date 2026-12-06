@@ -347,7 +347,7 @@
   "Loop song · วนเพลง": "Loop song",
   "Loop queue · วนคิว": "Loop queue",
   "📻 วิทยุ": "📻 Radio",
-  "🎵 กลับไปเพลง": "🎵 Return to music",
+  "🎵 กลับไปเพลง": "🎵 Back to music",
   "ต้องมีสิทธิ์จัดการเซิร์ฟเวอร์และใช้เมนูของคุณเอง": "Manage Server is required; use your own menu.",
   "กลับไปเพลงแล้ว · เพลงที่พักไว้เริ่มจากต้นเพลง": "Returned to music. The interrupted track restarts from the beginning.",
   "ไม่มีคิวเพลงที่พักไว้": "No suspended music queue.",
@@ -393,5 +393,18 @@
   "เปลี่ยนการตั้งค่าเพลง": "Changed music settings",
   "เปลี่ยนแหล่งเพลงเป็น {0}": "Changed music source to {0}",
   "กำลังข้ามเพลง…": "Skipping song…",
-  "เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud": "This standby supports SoundCloud only. Use a song name or SoundCloud link."
+  "เครื่องสำรองนี้เล่นได้เฉพาะ SoundCloud กรุณาใช้ชื่อเพลงหรือลิงก์ SoundCloud": "This standby supports SoundCloud only. Use a song name or SoundCloud link.",
+  "ล้างคิวรอ": "Clear waiting queue",
+  "ยืนยันล้างคิว": "Confirm clear queue",
+  "ยืนยันล้างเพลงที่รออยู่ {0} รายการหรือไม่? เพลงที่กำลังเล่นจะไม่ถูกหยุด": "Clear the {0} waiting songs? The current track will keep playing.",
+  "ล้างคิวถูกยกเลิก": "Queue clear canceled.",
+  "คิวเปลี่ยนระหว่างยืนยัน กรุณาตรวจสอบรายการอีกครั้ง": "The queue changed during confirmation. Review it and confirm again.",
+  "ล้างเพลงที่รอแล้ว {0} รายการ · เพลงที่กำลังเล่นยังเล่นต่อ": "Cleared {0} waiting songs. The current track is still playing.",
+  "ล้างคิวรอ {0} เพลง": "Cleared {0} waiting songs",
+  "ปุ่มนี้ใช้งานไม่ได้แล้ว": "This button is no longer active.",
+  "ต่อเนื่องแนวเดียวกับเพลงที่เปิด (Autoplay)": "Autoplay: more like the current song",
+  "✨ Autoplay แนวเดียวกับเพลงที่เปิด": "✨ Autoplay: more like this song",
+  "เชื่อมช่องนี้กับปฏิทินด้วยลิงก์": "Link this channel to a calendar",
+  "ลิงก์ปฏิทิน เช่น https://calendar.toomtoom.online/g/cs-skru": "Calendar link, e.g. https://calendar.toomtoom.online/g/cs-skru",
+  "เปิดปฏิทินที่เชื่อมช่องนี้": "Open the calendar linked to this channel"
 }

@@ -12,10 +12,10 @@ test('Genre is optional autocomplete with 25 unique genres', () => {
   assert.notEqual(option.required, true);
   assert.equal(option.autocomplete, true);
   assert.equal(option.choices, undefined);
-  assert.equal(randomGenres.length, 25);
-  assert.equal(new Set(randomGenres.map((genre) => genre.value)).size, 25);
+  assert.equal(randomGenres.length, 26);
+  assert.equal(new Set(randomGenres.map((genre) => genre.value)).size, 26);
 
-  for (const value of ['all', 'jpop', 'russian', 'hiphop', 'lofi', 'bass', 'meme']) {
+  for (const value of ['all', 'autoplay', 'jpop', 'russian', 'hiphop', 'lofi', 'bass', 'meme']) {
     assert(randomGenres.some((genre) => genre.value === value));
   }
 
@@ -49,7 +49,8 @@ test('Autocomplete responds directly with genre suggestions', async () => {
   assert(response.length <= 25);
 });
 test('Every selected genre has varied single-track queries', () => {
-  for (const genre of randomGenres.slice(1)) {
+  // "all" and "autoplay" choose songs without a fixed query list.
+  for (const genre of randomGenres.filter((item) => item.searches)) {
     assert.equal(genre.searches.length, 6);
     assert.equal(new Set(genre.searches.map((x) => x[1])).size, 6);
   }

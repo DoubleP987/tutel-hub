@@ -9,22 +9,29 @@ export function genreMenuRows(userId, messageId, { enabled = false, genre: selec
         .setCustomId(`music:genre:${userId}:${messageId}:select`)
         .setPlaceholder(t('เลือกแนวสุ่มเพลง'))
         .addOptions(
-          randomGenres.map((genre) => ({
-            label: t(genre.label),
-            value: genre.value,
-            default: selectedGenre === genre.value,
-          })),
+          // Discord allows 25 options; Autoplay has its own button below.
+          randomGenres
+            .filter((genre) => genre.value !== 'autoplay')
+            .map((genre) => ({
+              label: t(genre.label),
+              value: genre.value,
+              default: selectedGenre === genre.value,
+            })),
         ),
     ),
-    ...(enabled
-      ? [
-          new ActionRowBuilder().addComponents(
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`music:genre:${userId}:${messageId}:autoplay`)
+        .setLabel(t('✨ Autoplay แนวเดียวกับเพลงที่เปิด'))
+        .setStyle(selectedGenre === 'autoplay' ? ButtonStyle.Success : ButtonStyle.Primary),
+      ...(enabled
+        ? [
             new ButtonBuilder()
               .setCustomId(`music:genre:${userId}:${messageId}:off`)
               .setLabel(t('🔀 ปิดสุ่ม'))
               .setStyle(ButtonStyle.Secondary),
-          ),
-        ]
-      : []),
+          ]
+        : []),
+    ),
   ];
 }

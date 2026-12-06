@@ -10,8 +10,13 @@ const secondary = process.env.CLUSTER_SECONDARY_NODE || 'oracle';
 const nodes = [...new Set([primary, secondary])];
 const localLifetime = 6000n * 1000000n;
 const serverLifetime = 12000;
+// Begin a graceful step-down this long before the watchdog's SIGKILL deadline.
+const stepDownMargin = 2500;
+const stepDownBudget = 2000;
 let timer;
 let watchdog;
+let stepDownTimer;
+let steppingDown = null;
 let busy = false;
 let owned = false;
 let closing = false;
@@ -79,11 +84,47 @@ export async function shutdownLocalNode() {
   return setClusterTarget(next, true);
 }
 
+function scheduleStepDown(deadline) {
+  clearTimeout(stepDownTimer);
+  const remaining = Number((deadline - process.hrtime.bigint()) / 1000000n) - stepDownMargin;
+  stepDownTimer = setTimeout(() => void stepDown(), Math.max(0, remaining));
+  stepDownTimer.unref();
+}
+
+// Renewal did not succeed in time (MongoDB unreachable or slow). Leave Discord
+// cleanly instead of waiting for the watchdog. The watchdog clock is left armed
+// so SIGKILL still fences us if stopping hangs past the deadline.
+function stepDown() {
+  if (!owned || steppingDown) {
+    return steppingDown;
+  }
+
+  console.warn('[cluster] lease renewal overdue; stepping down from Discord');
+  setLeaseDeadline(0n);
+  steppingDown = (async () => {
+    try {
+      await Promise.race([
+        stopBot({ resumeLater: true }),
+        new Promise((resolve) => setTimeout(resolve, stepDownBudget).unref()),
+      ]);
+    } catch (error) {
+      console.error('[cluster] step-down failed:', error.message);
+    } finally {
+      owned = false;
+      Atomics.store(clock, 0, 0n);
+      steppingDown = null;
+      console.log('[cluster] stepped down; will rejoin when MongoDB is reachable');
+    }
+  })();
+  return steppingDown;
+}
+
 async function yieldLease() {
   if (!owned) {
     return;
   }
 
+  clearTimeout(stepDownTimer);
   setLeaseDeadline(0n);
   // Release is acknowledged only after Discord and voice sockets are closed.
   await stopBot();
@@ -98,7 +139,7 @@ async function yieldLease() {
 }
 
 async function tick() {
-  if (busy || closing) {
+  if (busy || closing || steppingDown) {
     return;
   }
 
@@ -157,6 +198,11 @@ async function tick() {
 
     const deadline = started + localLifetime;
 
+    // A step-down began while this renewal was in flight; rejoin on a later tick.
+    if (steppingDown) {
+      return;
+    }
+
     if (process.hrtime.bigint() >= deadline) {
       await yieldLease();
       return;
@@ -165,6 +211,7 @@ async function tick() {
     owned = true;
     setLeaseDeadline(deadline);
     Atomics.store(clock, 0, deadline);
+    scheduleStepDown(deadline);
     await refreshSettings();
 
     if (!botStatus().enabled && canRunBot()) {
@@ -175,7 +222,8 @@ async function tick() {
     }
   } catch (error) {
     console.error('[cluster] renewal unavailable:', error.name);
-    // The independent watchdog fences us before another node can acquire the lease.
+    // The step-down timer leaves Discord before the deadline; the independent
+    // watchdog still fences us if the main thread is blocked.
   } finally {
     busy = false;
   }
@@ -203,6 +251,8 @@ export async function stopCluster() {
 
   closing = true;
   clearInterval(timer);
+  clearTimeout(stepDownTimer);
+  await steppingDown;
   await yieldLease();
   await watchdog?.terminate();
 }

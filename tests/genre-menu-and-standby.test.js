@@ -9,10 +9,12 @@ import { commands } from '../src/commands/definitions.js';
 test('Music genre menus include all 25 categories in one dropdown', () => {
   const rows = genreMenuRows('user', 'panel').map((row) => row.toJSON());
   const options = rows[0].components[0].options;
-  assert.equal(options.length, randomGenres.length);
+  // Autoplay sits on its own button so the dropdown keeps Discord's 25-option limit.
+  assert.equal(options.length, randomGenres.length - 1);
   assert.equal(new Set(options.map((option) => option.value)).size, 25);
   assert.equal(options.length, 25);
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, 2);
+  assert(!options.some((option) => option.value === 'autoplay'));
   assert(options.some((option) => option.value === 'all'));
   assert(options.some((option) => option.value === 'jpop'));
   assert(!options.some((option) => option.value === 'anime'));

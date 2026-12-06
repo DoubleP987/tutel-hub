@@ -35,9 +35,7 @@
             ☾
           </button>
           <button class="language" id="language" type="button">ไทย</button>
-          <a class="button primary small" data-i18n="inviteShort" data-link="invite">
-            Add Tutel ↗
-          </a>
+          <a class="button primary small" data-i18n="inviteShort" data-link="invite">Add Tutel ↗</a>
         </div>
       </div>
     </header>
@@ -61,7 +59,8 @@
             <p>
               Join a voice channel, then use
               <code>/play query:song name</code>
-              or provide a supported track URL. Tutel joins and posts player controls with the
+              or provide a supported track URL. A song name looks for the song itself, not
+              documentaries or long videos about it. Tutel joins and posts player controls with the
               latest music message.
             </p>
             <p>
@@ -75,7 +74,11 @@
             <p>
               Use
               <code>/randommusic</code>
-              for continuous single-song discovery.
+              for continuous single-song discovery, or choose
+              <code>genre:Autoplay</code>
+              (panel: Random → ✨ Autoplay) to keep playing songs like the current one, as on
+              YouTube. Songs you queue always play first; random picks resume when the queue is
+              empty.
               <code>/stop</code>
               stops playback and clears the queue;
               <code>/leave</code>

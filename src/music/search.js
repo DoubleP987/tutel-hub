@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 export const ytDlpPath = process.env.YT_DLP_PATH || 'yt-dlp';
 export const ytDlpRuntimeArgs = ['--js-runtimes', `node:${process.execPath}`];
 
-export function searchTracks(query, { flat = false, signal } = {}) {
+export function searchTracks(query, { flat = false, signal, playlistEnd = 0 } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       return reject(new Error('Music search cancelled'));
@@ -17,7 +17,10 @@ export function searchTracks(query, { flat = false, signal } = {}) {
         '--no-progress',
         '--dump-single-json',
         '--no-warnings',
-        '--no-playlist',
+        // A YouTube Mix (autoplay) is read as a playlist; everything else stays single.
+        ...(playlistEnd
+          ? ['--yes-playlist', '--playlist-end', String(playlistEnd)]
+          : ['--no-playlist']),
         '--socket-timeout',
         '15',
         '--retries',

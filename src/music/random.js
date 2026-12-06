@@ -33,6 +33,78 @@ function shuffle(items) {
   return copy;
 }
 
+function youtubeId(url) {
+  const match = String(url || '').match(
+    /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/,
+  );
+  return match?.[1] || null;
+}
+
+async function mixTracks(id, session, signal) {
+  const mixUrl = `https://www.youtube.com/watch?v=${id}&list=RD${id}`;
+  let cached = session.cache.get(mixUrl);
+
+  if (!cached || Date.now() - cached.at > 30 * 60000) {
+    const tracks = await searchTracks(mixUrl, { flat: true, signal, playlistEnd: 25 });
+    cached = { at: Date.now(), tracks };
+
+    if (session.cache.size >= 20) {
+      session.cache.delete(session.cache.keys().next().value);
+    }
+
+    session.cache.set(mixUrl, cached);
+  }
+
+  return cached.tracks;
+}
+
+// YouTube autoplay: play through the Mix ("RD" list) of the last song a person asked
+// for, so the style stays put. Once that Mix is used up, follow the song playing now.
+async function autoplayTrack(seed, excluded, session, signal) {
+  const seedId = youtubeId(seed?.url);
+
+  if (seedId && (seed.requestedBy || !session.anchor)) {
+    session.anchor = { id: seedId, title: seed.title };
+  }
+
+  const anchors = [session.anchor?.id, seedId].filter(Boolean);
+
+  for (const id of [...new Set(anchors)]) {
+    const candidates = (await mixTracks(id, session, signal)).filter(
+      (track) =>
+        !anchors.includes(youtubeId(track.url)) &&
+        !excluded.has(track.url) &&
+        !track.live &&
+        (!track.duration || (track.duration >= 90 && track.duration <= 600)) &&
+        !compilations.test(track.title),
+    );
+    // Closest matches first; avoid the same artist three times running when possible.
+    const varied = candidates.filter(
+      (track) => !track.artist || !session.artists.slice(-2).includes(track.artist.toLowerCase()),
+    );
+    const track = shuffle((varied.length ? varied : candidates).slice(0, 3))[0];
+
+    if (!track) {
+      // This Mix is used up: let the current song become the new anchor.
+      if (seedId && id === session.anchor?.id) {
+        session.anchor = { id: seedId, title: seed.title };
+      }
+
+      continue;
+    }
+
+    if (track.artist) {
+      session.artists.push(track.artist.toLowerCase());
+      session.artists = session.artists.slice(-10);
+    }
+
+    console.log(`[random] autoplay ${track.title} (${track.duration}s; mix of ${id})`);
+    return track;
+  }
+
+  return null;
+}
+
 export function clearRandomSession(guildId) {
   sessions.delete(guildId);
 }
@@ -40,7 +112,7 @@ export function clearRandomSession(guildId) {
 export async function resolveRandomTrack(
   excludedUrls = [],
   source = 'youtube',
-  { guildId = 'default', signal, genre = 'all' } = {},
+  { guildId = 'default', signal, genre = 'all', seed = null } = {},
 ) {
   let session = sessions.get(guildId);
 
@@ -49,10 +121,29 @@ export async function resolveRandomTrack(
     sessions.set(guildId, session);
   }
 
-  const excluded = new Set(genre === 'all' ? excludedUrls : excludedUrls.slice(-30));
+  const excluded = new Set(
+    genre === 'all' || genre === 'autoplay' ? excludedUrls : excludedUrls.slice(-30),
+  );
+
+  if (genre === 'autoplay' && source !== 'soundcloud') {
+    try {
+      const track = await autoplayTrack(seed, excluded, session, signal);
+
+      if (track) {
+        return track;
+      }
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+
+      console.warn('[random] autoplay unavailable:', error.message.slice(0, 200));
+    }
+    // No YouTube song to follow yet: fall back to mixed genres for this pick.
+  }
   const genreSearches = randomGenre(genre).searches || [
     ...searches,
-    ...randomGenres.slice(1).flatMap((item) => item.searches.slice(0, 2)),
+    ...randomGenres.filter((item) => item.searches).flatMap((item) => item.searches.slice(0, 2)),
   ];
 
   for (let attempt = 0; attempt < 4; attempt++) {

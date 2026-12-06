@@ -120,9 +120,15 @@ function getState(guildId) {
 
         if (state.radioRetries >= 3) {
           console.warn('[radio] stopped after repeated empty streams:', station.name);
-          state.radio = null;
-          updateStandby(guildId, state);
-          musicChanged(guildId, state.lastTrack);
+          if (state.suspendedMusic) {
+            void returnToMusic(guildId).catch((error) =>
+              console.error('[radio] failed to resume suspended music:', error.message),
+            );
+          } else {
+            state.radio = null;
+            updateStandby(guildId, state);
+            musicChanged(guildId, state.lastTrack);
+          }
           return;
         }
 
@@ -357,6 +363,7 @@ async function prepareNext(guildId, state) {
           guildId,
           signal: abort.signal,
           genre,
+          seed: current,
         });
       }
 
@@ -377,8 +384,9 @@ async function prepareNext(guildId, state) {
       if (!canSmooth(track)) {
         state.preloadExcluded = true;
 
-        if (random && state.queue.length < 500) {
-          state.queue.push(track);
+        // Keep random picks out of the user's queue so songs people add always go first.
+        if (random) {
+          state.pendingRandom = track;
         }
 
         return;
@@ -627,6 +635,12 @@ async function playNext(guildId) {
     }
 
     let track = state.queue.shift() || prepared?.track || null;
+
+    if (!track && state.randomMode && state.pendingRandom) {
+      track = state.pendingRandom;
+      state.pendingRandom = null;
+    }
+
     const fromRandom = !track && state.randomMode;
 
     if (!track && state.randomMode) {
@@ -634,6 +648,7 @@ async function playNext(guildId) {
         guildId,
         signal: abort.signal,
         genre: state.randomGenre,
+        seed: state.lastTrack,
       });
     }
 
@@ -643,9 +658,9 @@ async function playNext(guildId) {
 
     if (track && state.queue.length && fromRandom) {
       // A user's queued track takes priority over an in-flight random search.
-      const queued = state.queue.shift();
-      state.queue.unshift(track);
-      track = queued;
+      // The random pick waits outside the queue and plays once the queue is empty.
+      state.pendingRandom = track;
+      track = state.queue.shift();
     }
 
     if (!track) {
@@ -661,7 +676,10 @@ async function playNext(guildId) {
     state.current = track;
     state.preloadExcluded = false;
     state.bypassLoop = false;
-    state.trackStartedAtResourceMs = 0;
+    // Resuming after a Discord reconnect: continue this song from where it stopped.
+    const startSeconds = state.resumeAt?.url === track.url ? state.resumeAt.seconds : 0;
+    state.resumeAt = null;
+    state.trackStartedAtResourceMs = -startSeconds * 1000;
     musicChanged(guildId);
 
     if (state.randomMode) {
@@ -672,7 +690,7 @@ async function playNext(guildId) {
       }
     }
 
-    const usePrepared = prepared && prepared.track.url === track.url;
+    const usePrepared = prepared && prepared.track.url === track.url && !startSeconds;
 
     if (prepared && !usePrepared) {
       prepared.stream.stop();
@@ -682,6 +700,7 @@ async function playNext(guildId) {
       signal: abort.signal,
       pcmOnly: state.smoothMode && canSmooth(track),
       prepared: usePrepared ? prepared.stream : null,
+      startSeconds,
     });
 
     if (players.get(guildId) !== state || state.generation !== generation) {
@@ -841,6 +860,7 @@ export async function enableRandomMode(guildId, voiceChannel) {
   }
 
   state.randomGenre = genre;
+  state.pendingRandom = null;
   state.preloadExcluded = false;
   state.prepareRetryAt = 0;
   clearPrepared(state);
@@ -885,6 +905,7 @@ export function disableRandomMode(guildId) {
   }
 
   state.randomMode = false;
+  state.pendingRandom = null;
   clearPrepared(state);
 
   if (state.loadingNext && !state.current) {
@@ -986,6 +1007,7 @@ export async function returnToMusic(guildId) {
     return false;
   }
 
+  invalidateMusicRequests(guildId);
   state.generation++;
   state.radioPrepareAbort?.abort();
   clearTimeout(state.radioTimer);
@@ -1022,6 +1044,8 @@ export function skip(guildId) {
   if (!state) {
     return false;
   }
+
+  invalidateMusicRequests(guildId);
 
   if (state.loadingNext && !state.stream) {
     // The selected track has not started. Cancel it rather than wait for extraction.
@@ -1162,6 +1186,7 @@ export function stop(guildId) {
   clearTimeout(state.startupTimer);
   clearTimeout(state.radioTimer);
   state.randomMode = false;
+  state.pendingRandom = null;
   state.loopMode = getLoopMode(guildId) === 'off' ? false : getLoopMode(guildId);
   state.bypassLoop = false;
   state.radio = null;
@@ -1191,6 +1216,90 @@ export function destroyPlayer(guildId) {
   players.delete(guildId);
   musicLeft(guildId);
   musicChanged(guildId, state.lastTrack);
+}
+
+// Captures what each guild is playing so a lease step-down (brief MongoDB/network
+// stall) can rejoin the same voice channel and continue where it left off.
+export function snapshotPlayers() {
+  const saved = [];
+
+  for (const [guildId, state] of players) {
+    const channelId = state.connection?.joinConfig.channelId;
+    const active = state.current || state.queue.length || state.randomMode || state.radio;
+
+    if (!channelId || !active) {
+      continue;
+    }
+
+    const elapsedMs = state.current
+      ? (state.stream?.resource?.playbackDuration || 0) - (state.trackStartedAtResourceMs || 0)
+      : 0;
+    saved.push({
+      guildId,
+      channelId,
+      current: state.current,
+      // Back up a couple of seconds so nothing is missed across the gap.
+      seconds: Math.max(0, elapsedMs / 1000 - 2),
+      queue: [...state.queue],
+      randomMode: state.randomMode,
+      randomHistory: [...state.randomHistory],
+      loopMode: state.loopMode,
+      radio: state.radio,
+      suspendedMusic: state.suspendedMusic,
+      paused: ['paused', 'autopaused'].includes(state.player.state.status),
+    });
+  }
+
+  return saved;
+}
+
+export async function restorePlayer(guild, saved) {
+  const channel = await guild.channels.fetch(saved.channelId).catch(() => null);
+
+  if (!channel?.isVoiceBased?.()) {
+    return false;
+  }
+
+  if (![...channel.members.values()].some((member) => !member.user.bot)) {
+    console.log('[resume] voice channel is empty; not rejoining', guild.id);
+    return false;
+  }
+
+  if (saved.radio) {
+    await playRadio(guild.id, channel, saved.radio);
+    const state = players.get(guild.id);
+    state.queue.push(...saved.queue);
+    state.suspendedMusic = saved.suspendedMusic;
+    return true;
+  }
+
+  const state = getState(guild.id);
+  ensureConnection(guild.id, channel, state);
+  await entersState(state.connection, VoiceConnectionStatus.Ready, 20000);
+  state.queue.push(...saved.queue);
+  state.randomHistory = saved.randomHistory;
+  state.randomMode = saved.randomMode;
+  state.loopMode = saved.loopMode;
+
+  if (saved.current) {
+    state.queue.unshift(saved.current);
+    state.resumeAt = { url: saved.current.url, seconds: saved.seconds };
+  }
+
+  musicChanged(guild.id, saved.current);
+  await playNext(guild.id);
+
+  if (saved.paused) {
+    state.player.pause();
+  }
+
+  console.log(
+    '[resume] continued',
+    saved.current?.title || 'queue',
+    'at',
+    Math.round(saved.seconds) + 's',
+  );
+  return true;
 }
 
 export function watchEmptyVoice(guildId, humanCount) {

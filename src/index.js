@@ -6,7 +6,7 @@ import { startGroupCalendarWorker } from './integrations/calendar/worker.js';
 import { calendarConfigured } from './integrations/calendar/client.js';
 import { startReminderScheduler } from './integrations/calendar/legacy/service.js';
 import { startControlServer } from './web/server.js';
-import { getDiscordClient, startBot, stopBot } from './bot/runtime.js';
+import { getDiscordClient, startBot, stopBot, saveResumeForRestart } from './bot/runtime.js';
 import { startCalendarPublisher } from './integrations/calendar/legacy/publish.js';
 import { clusterEnabled } from './cluster/state.js';
 import { startCluster, stopCluster } from './cluster/runtime.js';
@@ -51,6 +51,7 @@ async function shutdown(signal) {
   stopScheduler();
   stopPublisher();
   stopCommandRelay();
+  saveResumeForRestart();
   await stopCluster();
   await stopBot();
   await new Promise((resolve) => server.close(resolve));

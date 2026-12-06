@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { t } from '../i18n/bot.js';
 import { Client, GatewayIntentBits, Events, ActivityType } from 'discord.js';
 import { botConfig } from '../config/bot.js';
@@ -13,7 +14,13 @@ import { musicHandlers } from '../commands/music.js';
 import { handleRadioListButton } from '../commands/radio-list.js';
 import { startCalendarCommands, stopCalendarCommands } from './calendar-commands.js';
 import { handleMusicAutocomplete } from '../commands/music-autocomplete.js';
-import { destroyPlayer, getPlayer, watchEmptyVoice } from '../music/player.js';
+import {
+  destroyPlayer,
+  getPlayer,
+  watchEmptyVoice,
+  snapshotPlayers,
+  restorePlayer,
+} from '../music/player.js';
 import { handleMusicRequestButton } from '../music/requests.js';
 import { handleCalendarButton } from '../integrations/calendar/legacy/notifications.js';
 import {
@@ -31,6 +38,38 @@ import {
 
 let client = null;
 let starting = null;
+// Playback saved during a lease step-down, restored on the next login.
+let pendingResume = null;
+const resumeWindowMs = 10 * 60 * 1000;
+// A service restart (deploy, reboot) carries playback across processes through this file.
+const resumeFile = (process.env.DATA_DIR || './data') + '/resume.json';
+const restartResumeMs = 3 * 60 * 1000;
+
+try {
+  const saved = JSON.parse(readFileSync(resumeFile, 'utf8'));
+  rmSync(resumeFile, { force: true });
+
+  if (Date.now() - saved.at < restartResumeMs && saved.players?.length) {
+    pendingResume = saved;
+    console.log('[resume] will continue', saved.players.length, 'guild(s) after restart');
+  }
+} catch {
+  /* no saved playback */
+}
+
+export function saveResumeForRestart() {
+  try {
+    const players = snapshotPlayers();
+
+    if (players.length) {
+      mkdirSync(process.env.DATA_DIR || './data', { recursive: true });
+      writeFileSync(resumeFile, JSON.stringify({ at: Date.now(), players }));
+    }
+  } catch (error) {
+    console.warn('[resume] could not save playback:', error.message);
+  }
+}
+const loginTimeoutMs = 30000;
 
 export function getDiscordClient() {
   return canRunBot() ? client : null;
@@ -70,7 +109,7 @@ export async function startBot() {
     throw new Error(t('ยังไม่ได้ตั้งค่า DISCORD_TOKEN'));
   }
 
-  starting = (async () => {
+  const attempt = (async () => {
     const instance = new Client({
       intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
     });
@@ -115,6 +154,21 @@ export async function startBot() {
       void initializeMusicPanels(ready).catch((error) =>
         console.error('[music panel] initialize:', error.message),
       );
+
+      const resume = pendingResume;
+      pendingResume = null;
+
+      if (resume && Date.now() - resume.at < resumeWindowMs) {
+        for (const saved of resume.players) {
+          const guild = ready.guilds.cache.get(saved.guildId);
+
+          if (guild) {
+            void restorePlayer(guild, saved).catch((error) =>
+              console.error('[resume] failed:', saved.guildId, error.message),
+            );
+          }
+        }
+      }
     });
 
     instance.on(Events.InteractionCreate, async (interaction) => {
@@ -256,7 +310,26 @@ export async function startBot() {
     });
 
     try {
-      await instance.login(token);
+      // A login that never settles (network blip, or stopBot() destroying the
+      // client mid-login) would otherwise leave `starting` pending forever and
+      // block every later startBot() call.
+      let loginTimer;
+      await Promise.race([
+        instance.login(token),
+        new Promise((_, reject) => {
+          loginTimer = setTimeout(
+            () => reject(new Error('Discord login timed out')),
+            loginTimeoutMs,
+          );
+          loginTimer.unref();
+        }),
+      ]).finally(() => clearTimeout(loginTimer));
+
+      if (client !== instance) {
+        instance.destroy();
+        throw new Error('Discord login superseded by stop');
+      }
+
       await startSeparateCalendarBot().catch((error) =>
         console.error('[calendar bot] startup failed:', error.name),
       );
@@ -271,21 +344,33 @@ export async function startBot() {
       throw error;
     }
   })();
+  starting = attempt;
 
   try {
-    return await starting;
+    return await attempt;
   } finally {
-    starting = null;
+    if (starting === attempt) {
+      starting = null;
+    }
   }
 }
 
-export async function stopBot() {
+export async function stopBot({ resumeLater = false } = {}) {
+  // Abandon any in-flight login so the next startBot() begins a fresh attempt.
+  starting = null;
   stopCalendarCommands();
   stopSeparateCalendarBot();
   const old = client;
 
   if (!old) {
     return botStatus();
+  }
+
+  if (resumeLater) {
+    const players = snapshotPlayers();
+    pendingResume = players.length ? { at: Date.now(), players } : pendingResume;
+  } else {
+    pendingResume = null;
   }
 
   for (const guildId of old.guilds.cache.keys()) {

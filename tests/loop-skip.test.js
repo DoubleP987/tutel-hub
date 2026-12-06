@@ -49,6 +49,7 @@ function skipState({ mode, queue = [], smooth = true }) {
       : null,
   };
   const context = {
+    invalidateMusicRequests() {},
     players: new Map([['guild', state]]),
     canSmooth: () => true,
     preparedMatches: () => true,
@@ -114,6 +115,7 @@ const resourceCode = streamSource
 function decoder() {
   const children = [];
   const context = {
+    invalidateMusicRequests() {},
     Readable,
     console: { log() {}, warn() {}, error() {} },
     process: { stderr: { write() {} } },
@@ -167,6 +169,7 @@ test('A failed continuous source exits instead of waiting forever for its loop p
   let hooks;
   const state = { smoothMode: true, queue: [], loopMode: 'track' };
   const context = {
+    invalidateMusicRequests() {},
     ContinuousPcm: class {
       constructor(options) {
         hooks = options;
@@ -211,6 +214,7 @@ test('Skip with only pending prefetch fades out immediately and cancels preparat
   };
   const calls = [];
   const context = {
+    invalidateMusicRequests() {},
     players: new Map([['guild', state]]),
     canSmooth: () => true,
     clearPrepared: () => calls.push('cancel'),
@@ -236,6 +240,7 @@ test('Skip cancels the currently loading song before audio has started', () => {
     },
   };
   const context = {
+    invalidateMusicRequests() {},
     players: new Map([['guild', state]]),
     clearPrepared() {},
     clearTimeout() {},

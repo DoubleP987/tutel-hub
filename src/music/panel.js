@@ -13,10 +13,16 @@ import {
 } from 'discord.js';
 import { data } from '../database/connection.js';
 import { setting, setSetting } from '../database/settings.js';
-import { musicEvents, musicChanged, musicRequestVersion } from './events.js';
+import {
+  musicEvents,
+  musicChanged,
+  musicRequestVersion,
+  invalidateMusicRequests,
+} from './events.js';
 import {
   getPlayer,
   enqueue,
+  editQueue,
   enableRandomMode,
   disableRandomMode,
   pausePlayer,
@@ -268,9 +274,7 @@ function panelBody(guildId, record) {
       },
       {
         name: t('คิวถัดไป · {0} เพลง', state?.queue.length || 0),
-        value:
-          queue ||
-          (state?.randomMode ? t('สุ่มเพลงใหม่เมื่อคิวว่าง') : t('คิวว่าง · กดเพิ่มเพลงได้เลย')),
+        value: queue || (state?.randomMode ? t('สุ่มเพลงใหม่เมื่อคิวว่าง') : t('คิวว่าง · กดเพิ่มเพลงได้เลย')),
       },
     )
     .setFooter({
@@ -342,7 +346,11 @@ function panelBody(guildId, record) {
       ),
       new ActionRowBuilder().addComponents(
         button('settings', t('⚙ ตั้งค่า')),
-        button('radio', t('📻 วิทยุ'), state?.radio ? ButtonStyle.Success : ButtonStyle.Secondary),
+        button(
+          'radio',
+          state?.radio ? t('🎵 กลับไปเพลง') : t('📻 วิทยุ'),
+          state?.radio ? ButtonStyle.Success : ButtonStyle.Secondary,
+        ),
         button('leave', t('🚪 ออกจากห้อง'), ButtonStyle.Secondary, !state?.connection),
       ),
     ],
@@ -647,12 +655,13 @@ async function voiceChannelFor(interaction) {
   return interaction.guild.channels.cache.get(id) || interaction.guild.channels.fetch(id);
 }
 
-function queueBody(interaction, page) {
+function queueBody(interaction, page, panelId, notice = '') {
   const queue = getPlayer(interaction.guildId)?.queue || [];
   const pages = Math.max(1, Math.ceil(queue.length / 10));
   const selected = Math.min(Math.max(0, page), pages - 1);
   return {
     content:
+      (notice ? notice + '\n\n' : '') +
       t('📋 **คิวเพลง · {0} รายการ**\n', queue.length) +
       (queue
         .slice(selected * 10, selected * 10 + 10)
@@ -663,15 +672,47 @@ function queueBody(interaction, page) {
     components: [
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
-          .setCustomId(`music:queue:${interaction.user.id}:${selected - 1}`)
+          .setCustomId(`music:queue:${interaction.user.id}:${panelId}:${selected - 1}`)
           .setLabel(t('ก่อนหน้า'))
           .setStyle(ButtonStyle.Secondary)
           .setDisabled(selected === 0),
         new ButtonBuilder()
-          .setCustomId(`music:queue:${interaction.user.id}:${selected + 1}`)
+          .setCustomId(`music:queue:${interaction.user.id}:${panelId}:${selected + 1}`)
           .setLabel(t('ถัดไป'))
           .setStyle(ButtonStyle.Secondary)
           .setDisabled(selected === pages - 1),
+      ),
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(
+            `music:queue-clear:${interaction.user.id}:${panelId}:ask:${selected}:${queue.length}`,
+          )
+          .setLabel(t('ล้างคิวรอ'))
+          .setStyle(ButtonStyle.Danger)
+          .setDisabled(queue.length === 0),
+      ),
+    ],
+  };
+}
+
+function queueClearConfirmation(interaction, panelId, page, count) {
+  return {
+    content: t('ยืนยันล้างเพลงที่รออยู่ {0} รายการหรือไม่? เพลงที่กำลังเล่นจะไม่ถูกหยุด', count),
+    allowedMentions: { parse: [] },
+    components: [
+      new ActionRowBuilder().addComponents(
+        new ButtonBuilder()
+          .setCustomId(
+            `music:queue-clear:${interaction.user.id}:${panelId}:confirm:${page}:${count}`,
+          )
+          .setLabel(t('ยืนยันล้างคิว'))
+          .setStyle(ButtonStyle.Danger),
+        new ButtonBuilder()
+          .setCustomId(
+            `music:queue-clear:${interaction.user.id}:${panelId}:cancel:${page}:${count}`,
+          )
+          .setLabel(t('ยกเลิก'))
+          .setStyle(ButtonStyle.Secondary),
       ),
     ],
   };
@@ -738,13 +779,62 @@ export async function handleMusicPanelInteraction(interaction) {
     return true;
   }
 
+  if (parts[1] === 'queue-clear') {
+    const [, , userId, panelId, mode, pageValue, countValue] = parts;
+    if (userId !== interaction.user.id) {
+      await privateReply(interaction, t('ปุ่มนี้เป็นของผู้เปิดคิว'));
+      return true;
+    }
+    if (storedPanel(interaction.guildId)?.messageId !== panelId) {
+      await privateReply(interaction, t('แผงนี้ไม่ได้ใช้งานแล้ว ให้ใช้แผงเพลงล่าสุด'));
+      return true;
+    }
+    const page = Number(pageValue) || 0;
+    const expectedCount = Number(countValue) || 0;
+    const queue = getPlayer(interaction.guildId)?.queue || [];
+    if (mode === 'ask') {
+      await interaction.update(queueClearConfirmation(interaction, panelId, page, expectedCount));
+      return true;
+    }
+    if (mode === 'cancel') {
+      await interaction.update(queueBody(interaction, page, panelId, t('ล้างคิวถูกยกเลิก')));
+      return true;
+    }
+    if (mode !== 'confirm') {
+      await privateReply(interaction, t('ปุ่มนี้ใช้งานไม่ได้แล้ว'));
+      return true;
+    }
+    if (queue.length !== expectedCount) {
+      await interaction.update(
+        queueBody(interaction, page, panelId, t('คิวเปลี่ยนระหว่างยืนยัน กรุณาตรวจสอบรายการอีกครั้ง')),
+      );
+      return true;
+    }
+    const removed = editQueue(interaction.guildId, 'clear');
+    await recordMusicAction(interaction, t('ล้างคิวรอ {0} เพลง', removed || 0));
+    await interaction.update(
+      queueBody(
+        interaction,
+        0,
+        panelId,
+        t('ล้างเพลงที่รอแล้ว {0} รายการ · เพลงที่กำลังเล่นยังเล่นต่อ', removed || 0),
+      ),
+    );
+    return true;
+  }
+
   if (parts[1] === 'queue') {
     if (parts[2] !== interaction.user.id) {
       await privateReply(interaction, t('ปุ่มนี้เป็นของผู้เปิดคิว'));
       return true;
     }
-
-    await interaction.update(queueBody(interaction, Number(parts[3]) || 0));
+    const panelId = parts.length >= 5 ? parts[3] : storedPanel(interaction.guildId)?.messageId;
+    const page = Number(parts.length >= 5 ? parts[4] : parts[3]) || 0;
+    if (!panelId || storedPanel(interaction.guildId)?.messageId !== panelId) {
+      await privateReply(interaction, t('แผงนี้ไม่ได้ใช้งานแล้ว ให้ใช้แผงเพลงล่าสุด'));
+      return true;
+    }
+    await interaction.update(queueBody(interaction, page, panelId));
     return true;
   }
 
@@ -822,7 +912,7 @@ export async function handleMusicPanelInteraction(interaction) {
 
   if (action === 'queue') {
     await interaction.reply({
-      ...queueBody(interaction, 0),
+      ...queueBody(interaction, 0, record.messageId),
       flags: MessageFlags.Ephemeral,
     });
     return true;
@@ -886,11 +976,15 @@ export async function handleMusicPanelInteraction(interaction) {
     const state = getPlayer(guildId);
     let result;
 
+    if (action === 'genre-select' || action === 'random') {
+      invalidateMusicRequests(guildId);
+    }
+
     if (action === 'genre-select' && parts[4] === 'off') {
       disableRandomMode(guildId);
       result = t('ปิดสุ่มแล้ว เพลงปัจจุบันและเพลงในคิวจะเล่นต่อ');
     } else if (action === 'genre-select') {
-      const genre = parts[4] === 'all' ? 'all' : interaction.values?.[0];
+      const genre = ['all', 'autoplay'].includes(parts[4]) ? parts[4] : interaction.values?.[0];
 
       if (!randomGenres.some((item) => item.value === genre)) {
         throw new Error('Invalid genre');

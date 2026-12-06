@@ -1,4 +1,4 @@
-import { musicRequestVersion } from '../music/events.js';
+import { musicRequestVersion, invalidateMusicRequests } from '../music/events.js';
 import { setSetting } from '../database/settings.js';
 import { showRadioList } from './radio-list.js';
 import { probeRadio, radioHealthLabels } from '../music/radio-health.js';
@@ -69,9 +69,7 @@ export const radioHandlers = {
 
         if (!found.length) {
           return interaction.editReply(
-            t(
-              'ไดเรกทอรียังไม่มีสตรีมออนไลน์ที่ตรงกับความถี่/ชื่อและภาคนี้ ลอง /radio list เลือกสถานีจากรายการ',
-            ),
+            t('ไดเรกทอรียังไม่มีสตรีมออนไลน์ที่ตรงกับความถี่/ชื่อและภาคนี้ ลอง /radio list เลือกสถานีจากรายการ'),
           );
         }
 
@@ -117,6 +115,7 @@ export const radioHandlers = {
       await interaction.deferReply();
     }
 
+    invalidateMusicRequests(interaction.guildId);
     const requestedVersion = musicRequestVersion(interaction.guildId);
     const health = await probeRadio(selected);
 
@@ -135,9 +134,7 @@ export const radioHandlers = {
       );
     } catch (error) {
       console.error('[radio] playback failed:', selected.name, error.message);
-      return interaction.editReply(
-        t('เปิดเสียงวิทยุไม่สำเร็จ สถานีอาจออฟไลน์หรือสตรีมมีปัญหา ลองเลือกสถานีอื่น'),
-      );
+      return interaction.editReply(t('เปิดเสียงวิทยุไม่สำเร็จ สถานีอาจออฟไลน์หรือสตรีมมีปัญหา ลองเลือกสถานีอื่น'));
     }
 
     await recordMusicAction(interaction, t('เปิดวิทยุ {0}', selected.name));

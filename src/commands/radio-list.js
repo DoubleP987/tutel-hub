@@ -1,4 +1,4 @@
-import { musicRequestVersion } from '../music/events.js';
+import { musicRequestVersion, invalidateMusicRequests } from '../music/events.js';
 import { t } from '../i18n/bot.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -294,6 +294,7 @@ export async function handleRadioListButton(interaction) {
 
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     session.busy = true;
+    invalidateMusicRequests(session.guildId);
     const requestedVersion = musicRequestVersion(session.guildId);
 
     try {

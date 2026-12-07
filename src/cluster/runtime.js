@@ -9,7 +9,9 @@ export const nodeId = process.env.CLUSTER_NODE_ID || 'standalone';
 const primary = process.env.CLUSTER_PRIMARY_NODE || 'homeserver';
 const secondary = process.env.CLUSTER_SECONDARY_NODE || 'oracle';
 const nodes = [...new Set([primary, secondary])];
-const localLifetime = 6000n * 1000000n;
+// Local safety deadline: stays 3 s inside the 12 s server lease, so the watchdog fences
+// this process before another node can take over, while tolerating slow MongoDB replies.
+const localLifetime = 9000n * 1000000n;
 const serverLifetime = 12000;
 // Begin a graceful step-down this long before the watchdog's SIGKILL deadline.
 const stepDownMargin = 2500;
@@ -30,6 +32,9 @@ let tickStartedAt = 0;
 let lastRenewedAt = 0;
 let stages = {};
 let skippedTicks = 0;
+// A tick that comes due while the previous one is still running runs right after it,
+// instead of being dropped (a dropped tick delays the renewal by a full interval).
+let tickDue = false;
 
 function mark(next) {
   const now = performance.now();
@@ -171,6 +176,7 @@ async function tick() {
   if (busy || closing || steppingDown) {
     if (busy) {
       skippedTicks++;
+      tickDue = true;
     }
 
     return;
@@ -309,6 +315,11 @@ async function tick() {
     }
 
     busy = false;
+
+    if (tickDue) {
+      tickDue = false;
+      setImmediate(() => void tick());
+    }
   }
 }
 

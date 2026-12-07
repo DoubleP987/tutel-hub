@@ -72,6 +72,10 @@ drifts slowly, as on YouTube. Queuing a new song re-anchors Autoplay to that son
   renews first in each tick, runs the heartbeat and reads in parallel, and no longer waits for
   the settings refresh. Failover timing is unchanged. Measured: 0 step-downs in the first hour,
   against 63 in the previous 23 hours.
+- A tick that comes due while the previous one is still running now runs right after it
+  instead of being skipped, and the local safety deadline moved from 6 s to 9 s (still 3 s
+  inside the 12 s server lease, so fencing and the 12 s failover are unchanged). Step-down now
+  needs MongoDB to stall for about 6.5 s instead of 3.5 s.
 - Ticks slower than 1.5 s, step-downs and event-loop stalls over 500 ms are logged with a
   per-stage breakdown (`[cluster] slow renewal tick`, `[cluster] diag`, `[loop]`).
 
@@ -119,6 +123,7 @@ correctly and imports the calendar summary from `integrations/calendar/legacy/`.
 - การ login Discord ตัดที่ 30 วินาที เดิม login ที่ค้างอาจทำให้บอทออฟไลน์ทั้งที่โปรเซสยังรันอยู่ (เคยเกิดนาน 2 วันครึ่งในเดือนพฤศจิกายน 2026)
 - คำอธิบายคำสั่ง `/calendar connect` และ `/calendar view` แปลเป็นภาษาอังกฤษแล้ว เมื่อตั้งบอทเป็นภาษาอังกฤษ
 - บอทไม่หลุดจาก Discord บ่อยอีกแล้ว เดิม MongoDB ตอบช้าเป็นช่วง ๆ (500–900 ms) และการต่ออายุสิทธิ์ทำงานเป็นขั้นสุดท้าย ต่อจากคำสั่งอื่นอีก 3 ขั้น ถ้ามีสองขั้นช้าพร้อมกัน ก็ต่ออายุไม่ทันเส้นตาย บอทเลยหลุดประมาณชั่วโมงละ 3 ครั้ง (ยังหลุดอยู่แม้แก้สายแลนแล้ว) ตอนนี้ต่ออายุสิทธิ์เป็นอย่างแรกของทุกรอบ ส่วนคำสั่งอื่นทำพร้อมกัน วัดชั่วโมงแรกหลังแก้หลุด 0 ครั้ง จากเดิม 63 ครั้งใน 23 ชั่วโมงก่อนหน้า เวลาสลับไปเครื่องสำรองยังเท่าเดิม
+- รอบที่ถึงเวลาตอนรอบก่อนยังไม่เสร็จ จะทำต่อทันทีแทนการข้าม และขยายเส้นตายในเครื่องจาก 6 เป็น 9 วินาที (ยังน้อยกว่าอายุสิทธิ์บนเซิร์ฟเวอร์ 12 วินาทีอยู่ 3 วินาที จึงยังปลอดภัยและเวลาสลับเครื่องเท่าเดิม) ตอนนี้ MongoDB ต้องค้างนานราว 6.5 วินาทีบอทถึงจะหลุด
 
 ### เทส
 

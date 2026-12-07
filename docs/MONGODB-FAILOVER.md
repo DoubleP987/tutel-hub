@@ -42,7 +42,7 @@ Oracle ตั้ง node เป็น `oracle` และ override แหล่�
 
 The control panel selects Auto, homeserver or Oracle; turning the bot off disables automatic takeover until enabled again. `/bot status`, `/bot shutdown` and `/bot switch` are restricted to the owner/authorized operator with Manage Server permission.
 
-A MongoDB lease chooses one Discord owner. Heartbeats renew every two seconds; the lease expires after 12 seconds. A separate watchdog kills a stuck owner before its local six-second safety deadline. Real-server testing measured Oracle takeover in 13.3 seconds. In Auto mode, homeserver becomes primary again when healthy.
+A MongoDB lease chooses one Discord owner. Heartbeats renew every two seconds; the lease expires after 12 seconds. A separate watchdog kills a stuck owner at its local nine-second safety deadline (six seconds before December 2026), three seconds inside the server lease. Real-server testing measured Oracle takeover in 13.3 seconds. In Auto mode, homeserver becomes primary again when healthy.
 
 แผงควบคุมเลือก Auto/homeserver/Oracle ได้ ปิดบอททั้งระบบแล้วจะไม่เปิดตัวสำรองเองจนกว่าจะเปิดอีกครั้ง ทดสอบรับงานต่อได้ใน 13.3 วินาที จึงไม่ใช่การสลับในศูนย์วินาที
 
